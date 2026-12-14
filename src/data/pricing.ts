@@ -181,10 +181,11 @@ export const models: Model[] = [
     provider: 'Mistral',
     input: 0.15,
     output: 0.6,
+    cachedInput: 0.015,
     batchDiscount: 0.5,
     tier: 2,
     source: 'https://docs.mistral.ai/inference/pricing',
-    pricingNote: 'Batch API offers 50% off. No cached-input rate is listed in the pricing table.',
+    pricingNote: 'Cached-input rate is listed by Mistral. Batch API offers 50% off. Cache and Batch stacking is conservatively not modelled.',
   },
   {
     id: 'ministral-3-3b',
@@ -192,10 +193,11 @@ export const models: Model[] = [
     provider: 'Mistral',
     input: 0.1,
     output: 0.1,
+    cachedInput: 0.01,
     batchDiscount: 0.5,
     tier: 1,
     source: 'https://docs.mistral.ai/inference/pricing',
-    pricingNote: 'Batch API offers 50% off. No cached-input rate is listed in the pricing table.',
+    pricingNote: 'Cached-input rate is listed by Mistral. Batch API offers 50% off. Cache and Batch stacking is conservatively not modelled.',
   },
 
   // DEEPSEEK — PEAK RATES

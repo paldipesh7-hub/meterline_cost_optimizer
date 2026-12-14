@@ -82,23 +82,27 @@ function qualityFloor(quality: string): number {
 }
 
 /**
- * Deterministic monthly estimate.
+ * Deterministic monthly cost estimate.
  *
- * Allocation order:
- * 1. Batch-eligible requests are separated first.
- * 2. Cache applies only to non-batch input tokens.
- * 3. Meterline committed capacity applies to a percentage
- *    of the remaining non-batch spend.
+ * Discount allocation:
+ * 1. Separate batch and non-batch traffic.
+ * 2. Apply cache pricing to eligible input tokens.
+ * 3. For Anthropic, cache and batch discounts stack:
+ *    cache pricing is calculated before the batch discount.
+ * 4. For other providers, cache applies only to non-batch
+ *    traffic until stacking is verified.
+ * 5. Meterline commitment applies only to the eligible
+ *    remaining non-batch spend of optimized estimates.
  *
- * Cache and batch traffic do not overlap.
- * Commitment discount is applied to the remaining
- * post-cache non-batch spend.
+ * Current spend does not include Meterline's commitment
+ * discount because it is an optimization offered by Meterline.
  *
- * These are planning assumptions, not a provider quote.
+ * These are planning estimates, not provider quotes.
  */
 function estimate(
   workload: WorkloadInput,
   model: Model,
+  applyCommitment: boolean,
 ): Estimate {
   const requests = toNumber(workload.requests)
 
@@ -118,67 +122,86 @@ function estimate(
       ? toShare(workload.cache)
       : 0
 
-  const committedShare = toShare(
-    workload.committed ?? '0',
-  )
+  const committedShare = applyCommitment
+    ? toShare(workload.committed ?? '0')
+    : 0
 
-  // Batch traffic is separated from normal traffic.
   const batchInputTokens = inputTokens * batchShare
   const batchOutputTokens = outputTokens * batchShare
 
-  const normalInputTokens =
-    inputTokens - batchInputTokens
+  const normalInputTokens = inputTokens - batchInputTokens
+  const normalOutputTokens = outputTokens - batchOutputTokens
 
-  const normalOutputTokens =
-    outputTokens - batchOutputTokens
+   // Anthropic and OpenAI support cache pricing combined
+   // with Batch discounts. Other providers remain non-stacking
+   // until their combined pricing rules are verified.
+  const cacheAndBatchStack =
+    (model.provider === 'Anthropic' ||
+      model.provider === 'OpenAI') &&
+    model.cachedInput != null &&
+    model.batchDiscount != null
 
-  // Cache only non-batch input traffic.
-  const cachedInputTokens =
-    normalInputTokens * cacheShare
+  // Cache applies to all input traffic for stacking models.
+  // Otherwise it applies only to non-batch input traffic.
+  const cachedInputTokens = cacheAndBatchStack
+    ? inputTokens * cacheShare
+    : normalInputTokens * cacheShare
 
-  const uncachedInputTokens =
-    normalInputTokens - cachedInputTokens
+  const cachedBatchInputTokens = cacheAndBatchStack
+    ? batchInputTokens * cacheShare
+    : 0
 
-  const cachedInputCost = tokenCost(
-    cachedInputTokens,
-    model.cachedInput ?? model.input,
-  )
+  const cachedNormalInputTokens =
+    cachedInputTokens - cachedBatchInputTokens
 
-  const regularInputCost = tokenCost(
-    uncachedInputTokens,
-    model.input,
-  )
+  const uncachedNormalInputTokens =
+    normalInputTokens - cachedNormalInputTokens
 
-  const regularOutputCost = tokenCost(
-    normalOutputTokens,
-    model.output,
-  )
+  const uncachedBatchInputTokens =
+    batchInputTokens - cachedBatchInputTokens
 
-  const batchBaseCost =
-    tokenCost(batchInputTokens, model.input) +
+  const cachedInputRate = model.cachedInput ?? model.input
+
+  const normalInputCost =
+    tokenCost(cachedNormalInputTokens, cachedInputRate) +
+    tokenCost(uncachedNormalInputTokens, model.input)
+
+  const normalOutputCost =
+    tokenCost(normalOutputTokens, model.output)
+
+  const batchInputCost =
+    tokenCost(cachedBatchInputTokens, cachedInputRate) +
+    tokenCost(uncachedBatchInputTokens, model.input)
+
+  const batchOutputCost =
     tokenCost(batchOutputTokens, model.output)
 
-  const batchSavings =
-    batchBaseCost * (model.batchDiscount ?? 0)
+  const nonBatchCost =
+    normalInputCost + normalOutputCost
 
+  // Cache savings are calculated before batch savings.
+  // This makes the stacking order explicit and avoids
+  // counting the same cached tokens twice.
   const cacheSavings = tokenCost(
     cachedInputTokens,
-    model.input - (model.cachedInput ?? model.input),
+    model.input - cachedInputRate,
   )
 
-  const nonBatchCost =
-    cachedInputCost +
-    regularInputCost +
-    regularOutputCost
+  const batchCostAfterCache =
+    batchInputCost + batchOutputCost
 
-  // Commitment applies only to the allocated share
-  // of remaining non-batch spend.
+  const batchSavings =
+    batchCostAfterCache * (model.batchDiscount ?? 0)
+
+  // Commitment applies only to the remaining non-batch spend.
   const committedSavings =
-    nonBatchCost * committedShare * COMMITTED_DISCOUNT
+    nonBatchCost *
+    committedShare *
+    COMMITTED_DISCOUNT
 
   const total =
     nonBatchCost +
-    batchBaseCost -
+    batchCostAfterCache -
     batchSavings -
     committedSavings
 
@@ -194,7 +217,10 @@ export function calculateWorkload(
   workload: WorkloadInput,
 ): WorkloadResult {
   const currentModel = findCurrentModel(workload)
-  const current = estimate(workload, currentModel)
+
+  // Existing provider discounts are included in current spend.
+  // Meterline commitment is excluded from the baseline.
+  const current = estimate(workload, currentModel, false)
 
   const minimumTier = qualityFloor(workload.quality)
 
@@ -202,7 +228,7 @@ export function calculateWorkload(
     .filter(model => model.tier >= minimumTier)
     .map(model => ({
       model,
-      ...estimate(workload, model),
+      ...estimate(workload, model, true),
     }))
     .sort((a, b) => a.total - b.total)
 
@@ -210,7 +236,7 @@ export function calculateWorkload(
 
   const chosen = recommended ?? {
     model: currentModel,
-    ...current,
+    ...estimate(workload, currentModel, true),
   }
 
   const optimizedCost = chosen.total
@@ -226,6 +252,9 @@ export function calculateWorkload(
   if (!recommended) {
     reason =
       'No catalogue model meets this planning quality tier. The current model is retained.'
+  } else if (chosen.model.id === currentModel.id && savings > 0) {
+    reason =
+      'The current model remains the lowest-cost eligible option after applying available optimization levers.'
   } else if (chosen.model.id === currentModel.id) {
     reason =
       'The current model is the lowest-cost eligible option in this planning catalogue.'
