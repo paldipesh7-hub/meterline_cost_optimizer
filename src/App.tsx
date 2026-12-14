@@ -31,6 +31,7 @@ const initialWorkload: Workload = {
   quality: 'Good enough is fine',
   cache: '60',
   batch: '20',
+  committed: '0',
 }
 
 const currency = (amount: number) =>
@@ -39,8 +40,6 @@ const currency = (amount: number) =>
     currency: 'USD',
     maximumFractionDigits: 2,
   }).format(amount)
-
-
 
 function App() {
   const [workloads, setWorkloads] = useState<Workload[]>(() => {
@@ -70,6 +69,7 @@ function App() {
           ...item,
           provider,
           model: selectedModel?.name ?? availableModels[0].name,
+          committed: item.committed ?? '0',
         }
       })
     } catch {
@@ -136,13 +136,22 @@ function App() {
       !w.requests.trim() ||
       !w.inputTokens.trim() ||
       !w.outputTokens.trim() ||
+      !Number.isFinite(Number(w.requests)) ||
+      !Number.isFinite(Number(w.inputTokens)) ||
+      !Number.isFinite(Number(w.outputTokens)) ||
       Number(w.requests) < 0 ||
       Number(w.inputTokens) < 0 ||
-      Number(w.outputTokens) < 0
+      Number(w.outputTokens) < 0 ||
+      Number(w.cache) < 0 ||
+      Number(w.cache) > 100 ||
+      Number(w.batch) < 0 ||
+      Number(w.batch) > 100 ||
+      Number(w.committed ?? '0') < 0 ||
+      Number(w.committed ?? '0') > 100
     )
 
     if (hasInvalidWorkload) {
-      alert('Please enter valid request, input token and output token values for every workload.')
+      alert('Please enter valid workload values. Percentages must be between 0 and 100.')
       return
     }
 
@@ -250,11 +259,11 @@ function App() {
                     Describe your workload
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
-                    Tell us how your application uses AI. We'll structure it for you.
+                    Describe your AI usage. You can also enter everything manually below.
                   </p>
                 </div>
                 <span className="rounded-lg border border-violet-400/20 px-2.5 py-1 text-[10px] font-semibold tracking-wider text-violet-300">
-                  AI INTAKE
+                  MANUAL + AI READY
                 </span>
               </div>
 
@@ -268,14 +277,14 @@ function App() {
               />
 
               <button
-                onClick={() => alert('AI intake is not connected yet. Please use the manual workload form below.')}
+                onClick={() => alert('Natural-language AI intake is not connected yet. Please use the manual workload form below.')}
                 className="mt-3 inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-violet-400"
               >
                 <Sparkles size={14} /> Structure my workload <ArrowRight size={14} />
               </button>
 
               <p className="mt-2 text-[11px] text-slate-600">
-                AI-assisted intake is optional. Manual entry is available below.
+                Manual entry is available below. AI intake is not connected in this version.
               </p>
             </div>
 
@@ -448,6 +457,24 @@ function App() {
                           Potential batch-eligible requests
                         </span>
                       </label>
+
+                      <label className="sm:col-span-2">
+                        <span className={labelClass}>METERLINE COMMITTED CAPACITY</span>
+                        <div className="relative">
+                          <input
+                            className={fieldClass}
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={workload.committed ?? '0'}
+                            onChange={e => updateWorkload(workload.id, 'committed', e.target.value)}
+                          />
+                          <span className="absolute right-3 top-3 text-xs text-slate-500">%</span>
+                        </div>
+                        <span className="mt-1 block text-[10px] text-slate-600">
+                          Share of non-batch spend eligible for an assumed 20% commitment discount
+                        </span>
+                      </label>
                     </div>
                   </div>
                 ))}
@@ -480,7 +507,7 @@ function App() {
                 {[
                   { icon: BarChart3, title: 'Your current spend', desc: 'Understand what your workload costs today.' },
                   { icon: Cpu, title: 'Cheaper model choices', desc: 'Compare quality tiers and model trade-offs.' },
-                  { icon: Database, title: 'Hidden pricing levers', desc: 'Explore caching and batching estimates.' },
+                  { icon: Database, title: 'Hidden pricing levers', desc: 'Explore caching, batching and commitment assumptions.' },
                   { icon: Clock3, title: 'Annual savings', desc: 'See the potential impact over 12 months.' },
                 ].map(item => (
                   <div key={item.title} className="flex gap-3">
@@ -502,7 +529,7 @@ function App() {
                 Built for engineering teams
               </div>
               <p className="mt-3 text-xs leading-6 text-slate-400">
-                Transparent assumptions. Published provider pricing. No made-up savings.
+                Transparent assumptions. Indicative pricing snapshot. No guaranteed savings.
                 You stay in control of every recommendation.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
@@ -617,6 +644,27 @@ function App() {
             </div>
 
             <div className="rounded-2xl border border-white/[0.08] bg-[#0e141e] p-5 sm:p-7">
+              <h3 className="text-sm font-semibold">Portfolio savings breakdown</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Estimated savings from the recommended models and selected pricing levers.
+              </p>
+              <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                {[
+                  { label: 'Cache savings', value: portfolio.cacheSavings },
+                  { label: 'Batch savings', value: portfolio.batchSavings },
+                  { label: 'Committed capacity', value: portfolio.committedSavings },
+                ].map(item => (
+                  <div key={item.label} className="rounded-xl bg-white/[0.03] p-4">
+                    <div className="text-xs text-slate-500">{item.label}</div>
+                    <div className="mt-2 text-lg font-semibold text-emerald-300">
+                      {currency(item.value)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/[0.08] bg-[#0e141e] p-5 sm:p-7">
               <div className="mb-5">
                 <h3 className="text-sm font-semibold">Workload recommendations</h3>
                 <p className="mt-1 text-xs text-slate-500">
@@ -668,7 +716,7 @@ function App() {
                       {result.reason}
                     </p>
 
-                    <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="mt-4 grid gap-3 sm:grid-cols-3">
                       <div className="rounded-lg bg-white/[0.03] p-3">
                         <div className="text-[10px] text-slate-500">CACHE SAVINGS</div>
                         <div className="mt-1 text-sm font-semibold text-emerald-300">
@@ -679,6 +727,15 @@ function App() {
                         <div className="text-[10px] text-slate-500">BATCH SAVINGS</div>
                         <div className="mt-1 text-sm font-semibold text-emerald-300">
                           {currency(result.batchSavings)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-white/[0.03] p-3">
+                        <div className="text-[10px] text-slate-500">COMMITTED CAPACITY</div>
+                        <div className="mt-1 text-sm font-semibold text-emerald-300">
+                          {currency(result.committedSavings)}
+                        </div>
+                        <div className="mt-1 text-[10px] text-slate-500">
+                          Assumed 20% discount
                         </div>
                       </div>
                     </div>
@@ -723,9 +780,10 @@ function App() {
               </div>
               <ul className="mt-3 list-disc space-y-2 pl-5 text-xs leading-5 text-slate-400">
                 <li>Results depend on the model names and rates in the local pricing catalogue. Verify these against official provider pricing before making purchasing decisions.</li>
-                <li>Quality tiers are planning heuristics, not guaranteed benchmark equivalence.</li>
+                <li>Quality tiers are planning heuristics, not guaranteed benchmark equivalence. Task-specific benchmark evaluation is not implemented.</li>
                 <li>Cache and batch savings assume the entered percentages are eligible. Actual provider eligibility and pricing rules may differ.</li>
-                <li>Committed-capacity discounts and intelligent request routing are not included in this calculation yet.</li>
+                <li>Meterline commitment assumes a 20% discount on the selected share of non-batch spend. Actual contract eligibility and discount terms must be confirmed.</li>
+                <li>Model routing is a catalogue-based cost heuristic, not live intelligent request routing.</li>
               </ul>
             </div>
           </section>

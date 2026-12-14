@@ -20,8 +20,10 @@ export type Model = {
   pricingNote?: string
 }
 
-// USD per 1 million tokens. Snapshot: 14 December 2026.
-// Tier is a planning heuristic, NOT a benchmark score.
+// USD per 1 million tokens.
+// Standard/global text-token rates where applicable.
+// Snapshot checked: 14 December 2026.
+// Tiers are planning heuristics, NOT benchmark rankings.
 export const pricingChecked = '2026-12-14'
 
 export const models: Model[] = [
@@ -36,6 +38,7 @@ export const models: Model[] = [
     batchDiscount: 0.5,
     tier: 3,
     source: 'https://developers.openai.com/api/docs/pricing',
+    pricingNote: 'Standard short-context rates. Long-context requests have different pricing. Cache-write costs are excluded.',
   },
   {
     id: 'gpt-6.2-sol',
@@ -46,7 +49,8 @@ export const models: Model[] = [
     cachedInput: 0.1,
     batchDiscount: 0.5,
     tier: 2,
-    source: 'https://developers.openai.com/api/docs/pricing',
+    source: 'https://developers.openai.com/api/docs/models/gpt-6.2-sol',
+    pricingNote: 'Standard short-context rates. Cache-write costs are excluded.',
   },
   {
     id: 'gpt-6.1-terra',
@@ -58,6 +62,7 @@ export const models: Model[] = [
     batchDiscount: 0.5,
     tier: 2,
     source: 'https://developers.openai.com/api/docs/pricing',
+    pricingNote: 'Standard short-context rates. Cache-write costs are excluded.',
   },
   {
     id: 'gpt-6-luna',
@@ -68,7 +73,8 @@ export const models: Model[] = [
     cachedInput: 0.01,
     batchDiscount: 0.5,
     tier: 1,
-    source: 'https://developers.openai.com/api/docs/pricing',
+    source: 'https://developers.openai.com/api/docs/models/gpt-6-luna',
+    pricingNote: 'Standard short-context rates. Cache-write costs are excluded.',
   },
 
   // ANTHROPIC
@@ -79,8 +85,10 @@ export const models: Model[] = [
     input: 8,
     output: 40,
     cachedInput: 0.2,
+    batchDiscount: 0.5,
     tier: 3,
     source: 'https://platform.claude.com/docs/en/about-claude/pricing',
+    pricingNote: 'Cache-write costs are excluded. Batch API offers 50% off input and output tokens.',
   },
   {
     id: 'claude-opus-5-5',
@@ -89,8 +97,10 @@ export const models: Model[] = [
     input: 4,
     output: 20,
     cachedInput: 0.2,
+    batchDiscount: 0.5,
     tier: 3,
     source: 'https://platform.claude.com/docs/en/about-claude/pricing',
+    pricingNote: 'Cache-write costs are excluded. Batch API offers 50% off input and output tokens.',
   },
   {
     id: 'claude-sonnet-5-5',
@@ -99,8 +109,10 @@ export const models: Model[] = [
     input: 2,
     output: 10,
     cachedInput: 0.1,
+    batchDiscount: 0.5,
     tier: 2,
     source: 'https://platform.claude.com/docs/en/about-claude/pricing',
+    pricingNote: 'Cache-write costs are excluded. Batch API offers 50% off input and output tokens.',
   },
   {
     id: 'claude-haiku-5-5',
@@ -109,41 +121,45 @@ export const models: Model[] = [
     input: 0.1,
     output: 0.5,
     cachedInput: 0.01,
+    batchDiscount: 0.5,
     tier: 1,
     source: 'https://platform.claude.com/docs/en/about-claude/pricing',
-    pricingNote: 'Base rate applies to prompts up to 100K tokens.',
+    pricingNote: 'Base rates apply to prompts up to 100K tokens. Higher prompt lengths cost more. Cache-write costs are excluded.',
   },
 
-  // GOOGLE CLOUD MODEL GARDEN
+  // GOOGLE — GLOBAL ENDPOINT
   {
-    id: 'gemini-4-carbon',
-    name: 'Gemini 4 Carbon',
+    id: 'gemini-3.6-flash',
+    name: 'Gemini 3.6 Flash',
     provider: 'Google',
-    input: 4,
-    output: 20,
-    cachedInput: 0.2,
+    input: 1.35,
+    output: 6.75,
+    cachedInput: 0.135,
     tier: 3,
     source: 'https://cloud.google.com/model-garden/pricing',
+    pricingNote: 'Global endpoint rates through 31 December 2026. Rates change from 1 January 2027. Batch pricing is not modelled.',
   },
   {
-    id: 'gemini-4-neon',
-    name: 'Gemini 4 Neon',
+    id: 'gemini-3-flash-preview',
+    name: 'Gemini 3 Flash Preview',
     provider: 'Google',
-    input: 3,
-    output: 15,
-    cachedInput: 0.15,
+    input: 0.9,
+    output: 5.4,
+    cachedInput: 0.09,
     tier: 2,
     source: 'https://cloud.google.com/model-garden/pricing',
+    pricingNote: 'Global endpoint text rates. Preview availability and pricing may change. Batch pricing is not modelled.',
   },
   {
-    id: 'gemini-4-hydrogen',
-    name: 'Gemini 4 Hydrogen',
+    id: 'gemini-3.1-flash-lite',
+    name: 'Gemini 3.1 Flash-Lite',
     provider: 'Google',
-    input: 1.5,
-    output: 7.5,
-    cachedInput: 0.075,
+    input: 0.45,
+    output: 2.7,
+    cachedInput: 0.045,
     tier: 1,
     source: 'https://cloud.google.com/model-garden/pricing',
+    pricingNote: 'Global endpoint text rates. Batch pricing is not modelled.',
   },
 
   // MISTRAL
@@ -154,8 +170,10 @@ export const models: Model[] = [
     input: 0.7,
     output: 2.1,
     cachedInput: 0.07,
+    batchDiscount: 0.5,
     tier: 3,
     source: 'https://docs.mistral.ai/inference/pricing',
+    pricingNote: 'Batch API offers 50% off. Cached-input rate is listed by Mistral.',
   },
   {
     id: 'mistral-small-4',
@@ -163,9 +181,10 @@ export const models: Model[] = [
     provider: 'Mistral',
     input: 0.15,
     output: 0.6,
-    cachedInput: 0.015,
+    batchDiscount: 0.5,
     tier: 2,
     source: 'https://docs.mistral.ai/inference/pricing',
+    pricingNote: 'Batch API offers 50% off. No cached-input rate is listed in the pricing table.',
   },
   {
     id: 'ministral-3-3b',
@@ -173,12 +192,13 @@ export const models: Model[] = [
     provider: 'Mistral',
     input: 0.1,
     output: 0.1,
-    cachedInput: 0.01,
+    batchDiscount: 0.5,
     tier: 1,
     source: 'https://docs.mistral.ai/inference/pricing',
+    pricingNote: 'Batch API offers 50% off. No cached-input rate is listed in the pricing table.',
   },
 
-  // DEEPSEEK - peak rates used for conservative estimates
+  // DEEPSEEK — PEAK RATES
   {
     id: 'deepseek-v4-pro',
     name: 'DeepSeek V4 Pro',
@@ -188,7 +208,7 @@ export const models: Model[] = [
     cachedInput: 0.044,
     tier: 3,
     source: 'https://api-docs.deepseek.com/quick_start/pricing',
-    pricingNote: 'Peak rate. Off-peak rates are 50% lower.',
+    pricingNote: 'Peak rates. Off-peak rates are 50% lower. API model ID: deepseek-v4-pro.',
   },
   {
     id: 'deepseek-flash',
@@ -199,10 +219,10 @@ export const models: Model[] = [
     cachedInput: 0.006,
     tier: 1,
     source: 'https://api-docs.deepseek.com/quick_start/pricing',
-    pricingNote: 'Peak rate. Off-peak rates are 50% lower.',
+    pricingNote: 'Peak rates. Off-peak rates are 50% lower. API model ID: deepseek-flash.',
   },
 
-  // GROQ - HOSTED OPEN-WEIGHT MODELS
+  // GROQ — OPEN-WEIGHT MODELS
   {
     id: 'openai/gpt-oss-120b',
     name: 'GPT-OSS 120B (Groq)',
@@ -210,17 +230,10 @@ export const models: Model[] = [
     input: 0.33,
     output: 0.71,
     cachedInput: 0.17,
+    batchDiscount: 0.5,
     tier: 3,
     source: 'https://console.groq.com/docs/model/openai/gpt-oss-120b',
-  },
-  {
-    id: 'qwen/qwen3.8-27b',
-    name: 'Qwen 3.8 27B (Groq)',
-    provider: 'Groq',
-    input: 0.8,
-    output: 4,
-    tier: 2,
-    source: 'https://console.groq.com/docs/models',
+    pricingNote: 'Batch discount is 50% and does not stack with prompt caching. Batch takes precedence in this estimate.',
   },
   {
     id: 'openai/gpt-oss-20b',
@@ -229,8 +242,10 @@ export const models: Model[] = [
     input: 0.17,
     output: 0.36,
     cachedInput: 0.09,
+    batchDiscount: 0.5,
     tier: 1,
     source: 'https://console.groq.com/docs/model/openai/gpt-oss-20b',
+    pricingNote: 'Batch discount is 50% and does not stack with prompt caching. Batch takes precedence in this estimate.',
   },
 ]
 

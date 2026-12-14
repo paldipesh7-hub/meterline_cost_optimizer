@@ -12,6 +12,7 @@ export type WorkloadInput = {
   quality: string
   cache: string
   batch: string
+  committed?: string
 }
 
 export type WorkloadResult = {
@@ -24,6 +25,7 @@ export type WorkloadResult = {
   savingsPercent: number
   cacheSavings: number
   batchSavings: number
+  committedSavings: number
   reason: string
   alternatives: Array<{
     model: Model
@@ -35,7 +37,10 @@ type Estimate = {
   total: number
   cacheSavings: number
   batchSavings: number
+  committedSavings: number
 }
+
+const COMMITTED_DISCOUNT = 0.20
 
 const toNumber = (value: string): number => {
   const parsed = Number(value)
@@ -45,24 +50,23 @@ const toNumber = (value: string): number => {
 const toShare = (value: string): number =>
   Math.min(100, toNumber(value)) / 100
 
+const tokenCost = (tokens: number, rate: number): number =>
+  (tokens * rate) / 1_000_000
+
 function findCurrentModel(workload: WorkloadInput): Model {
-  const exactMatch = models.find(
+  const currentModel = models.find(
     model =>
       model.name === workload.model &&
       model.provider === workload.provider,
   )
 
-  if (exactMatch) return exactMatch
+  if (!currentModel) {
+    throw new Error(
+      `Model "${workload.model}" was not found for provider "${workload.provider}".`,
+    )
+  }
 
-  const providerFallback = models.find(
-    model => model.provider === workload.provider,
-  )
-
-  if (providerFallback) return providerFallback
-
-  if (models.length > 0) return models[0]
-
-  throw new Error('No models are available in the pricing catalogue.')
+  return currentModel
 }
 
 // Planning heuristic, not a benchmark score.
@@ -77,114 +81,112 @@ function qualityFloor(quality: string): number {
   }
 }
 
+/**
+ * Deterministic monthly estimate.
+ *
+ * Allocation order:
+ * 1. Batch-eligible requests are separated first.
+ * 2. Cache applies only to non-batch input tokens.
+ * 3. Meterline committed capacity applies to a percentage
+ *    of the remaining non-batch spend.
+ *
+ * Cache and batch traffic do not overlap.
+ * Commitment discount is applied to the remaining
+ * post-cache non-batch spend.
+ *
+ * These are planning assumptions, not a provider quote.
+ */
 function estimate(
   workload: WorkloadInput,
   model: Model,
 ): Estimate {
   const requests = toNumber(workload.requests)
-  const inputTokens = requests * toNumber(workload.inputTokens)
-  const outputTokens = requests * toNumber(workload.outputTokens)
 
-  const cacheShare = model.cachedInput != null
-    ? toShare(workload.cache)
-    : 0
+  const inputTokens =
+    requests * toNumber(workload.inputTokens)
 
-  const batchShare = model.batchDiscount != null
-    ? toShare(workload.batch)
-    : 0
+  const outputTokens =
+    requests * toNumber(workload.outputTokens)
 
-  const batchDiscount = model.batchDiscount ?? 0
+  const batchShare =
+    model.batchDiscount != null
+      ? toShare(workload.batch)
+      : 0
 
-  let total: number
-  let cacheSavings: number
-  let batchSavings: number
+  const cacheShare =
+    model.cachedInput != null
+      ? toShare(workload.cache)
+      : 0
 
-  if (model.provider === 'Groq') {
-    // Groq states that batch and prompt-cache discounts do not stack.
-    // Batch takes precedence; caching is estimated only on non-batch traffic.
-    const batchInputTokens = inputTokens * batchShare
-    const nonBatchInputTokens = inputTokens - batchInputTokens
+  const committedShare = toShare(
+    workload.committed ?? '0',
+  )
 
-    const cachedNonBatchTokens =
-      nonBatchInputTokens * cacheShare
+  // Batch traffic is separated from normal traffic.
+  const batchInputTokens = inputTokens * batchShare
+  const batchOutputTokens = outputTokens * batchShare
 
-    const regularNonBatchTokens =
-      nonBatchInputTokens - cachedNonBatchTokens
+  const normalInputTokens =
+    inputTokens - batchInputTokens
 
-    const batchOutputTokens = outputTokens * batchShare
-    const regularOutputTokens = outputTokens - batchOutputTokens
+  const normalOutputTokens =
+    outputTokens - batchOutputTokens
 
-    const batchInputCost =
-      batchInputTokens * model.input / 1_000_000
+  // Cache only non-batch input traffic.
+  const cachedInputTokens =
+    normalInputTokens * cacheShare
 
-    const regularInputCost =
-      regularNonBatchTokens * model.input / 1_000_000
+  const uncachedInputTokens =
+    normalInputTokens - cachedInputTokens
 
-    const cachedInputCost =
-      cachedNonBatchTokens *
-      (model.cachedInput ?? model.input) /
-      1_000_000
+  const cachedInputCost = tokenCost(
+    cachedInputTokens,
+    model.cachedInput ?? model.input,
+  )
 
-    const batchOutputCost =
-      batchOutputTokens * model.output / 1_000_000
+  const regularInputCost = tokenCost(
+    uncachedInputTokens,
+    model.input,
+  )
 
-    const regularOutputCost =
-      regularOutputTokens * model.output / 1_000_000
+  const regularOutputCost = tokenCost(
+    normalOutputTokens,
+    model.output,
+  )
 
-    const batchBaseCost = batchInputCost + batchOutputCost
+  const batchBaseCost =
+    tokenCost(batchInputTokens, model.input) +
+    tokenCost(batchOutputTokens, model.output)
 
-    batchSavings = batchBaseCost * batchDiscount
+  const batchSavings =
+    batchBaseCost * (model.batchDiscount ?? 0)
 
-    cacheSavings =
-      cachedNonBatchTokens *
-      (model.input - (model.cachedInput ?? model.input)) /
-      1_000_000
+  const cacheSavings = tokenCost(
+    cachedInputTokens,
+    model.input - (model.cachedInput ?? model.input),
+  )
 
-    total =
-      batchBaseCost -
-      batchSavings +
-      regularInputCost +
-      cachedInputCost +
-      regularOutputCost
-  } else {
-    // Conservative assumption for other providers:
-    // caching is calculated first, then batching discounts only
-    // the remaining regular input and output costs.
-    const cachedInputTokens = inputTokens * cacheShare
-    const regularInputTokens = inputTokens - cachedInputTokens
+  const nonBatchCost =
+    cachedInputCost +
+    regularInputCost +
+    regularOutputCost
 
-    const regularInputCost =
-      regularInputTokens * model.input / 1_000_000
+  // Commitment applies only to the allocated share
+  // of remaining non-batch spend.
+  const committedSavings =
+    nonBatchCost * committedShare * COMMITTED_DISCOUNT
 
-    const cachedInputCost =
-      cachedInputTokens *
-      (model.cachedInput ?? model.input) /
-      1_000_000
-
-    const outputCost =
-      outputTokens * model.output / 1_000_000
-
-    const batchEligibleCost = regularInputCost + outputCost
-
-    batchSavings =
-      batchEligibleCost * batchShare * batchDiscount
-
-    cacheSavings =
-      cachedInputTokens *
-      (model.input - (model.cachedInput ?? model.input)) /
-      1_000_000
-
-    total =
-      regularInputCost +
-      cachedInputCost +
-      outputCost -
-      batchSavings
-  }
+  const total =
+    nonBatchCost +
+    batchBaseCost -
+    batchSavings -
+    committedSavings
 
   return {
     total: Math.max(0, total),
     cacheSavings: Math.max(0, cacheSavings),
     batchSavings: Math.max(0, batchSavings),
+    committedSavings: Math.max(0, committedSavings),
   }
 }
 
@@ -206,53 +208,49 @@ export function calculateWorkload(
 
   const recommended = candidates[0]
 
-  const chosenModel = recommended
-    ? recommended.model
-    : currentModel
-
-  const chosen = recommended
-    ? recommended
-    : {
-        model: currentModel,
-        ...current,
-      }
+  const chosen = recommended ?? {
+    model: currentModel,
+    ...current,
+  }
 
   const optimizedCost = chosen.total
   const savings = current.total - optimizedCost
 
-  const savingsPercent = current.total > 0
-    ? (savings / current.total) * 100
-    : 0
+  const savingsPercent =
+    current.total > 0
+      ? (savings / current.total) * 100
+      : 0
 
   let reason: string
 
   if (!recommended) {
     reason =
-      'No catalogue model meets this quality tier. The current model is retained.'
-  } else if (chosenModel.id === currentModel.id) {
+      'No catalogue model meets this planning quality tier. The current model is retained.'
+  } else if (chosen.model.id === currentModel.id) {
     reason =
-      'Your current model is the lowest-cost eligible option found for this planning quality tier.'
+      'The current model is the lowest-cost eligible option in this planning catalogue.'
   } else if (savings > 0) {
     reason =
-      `Switching to ${chosenModel.name} lowers estimated cost under the selected planning quality tier.`
+      `Switching to ${chosen.model.name} lowers estimated cost under the selected planning quality tier.`
   } else if (savings < 0) {
     reason =
-      `The selected quality tier increases estimated cost. ${chosenModel.name} is the lowest-cost eligible option found.`
+      `The selected quality tier increases estimated cost. ${chosen.model.name} is the lowest-cost eligible option found.`
   } else {
     reason =
-      `The current model and ${chosenModel.name} have the same estimated cost.`
+      `The current model and ${chosen.model.name} have the same estimated cost.`
   }
 
   return {
     id: workload.id,
     currentModel,
-    recommendedModel: chosenModel,
+    recommendedModel: chosen.model,
     currentCost: current.total,
     optimizedCost,
     savings,
     savingsPercent,
     cacheSavings: chosen.cacheSavings,
     batchSavings: chosen.batchSavings,
+    committedSavings: chosen.committedSavings,
     reason,
     alternatives: candidates.slice(0, 3).map(candidate => ({
       model: candidate.model,
@@ -282,8 +280,21 @@ export function calculatePortfolio(workloads: WorkloadInput[]) {
     optimizedSpend,
     monthlySavings,
     annualSavings: monthlySavings * 12,
-    savingsPercent: currentSpend > 0
-      ? (monthlySavings / currentSpend) * 100
-      : 0,
+    savingsPercent:
+      currentSpend > 0
+        ? (monthlySavings / currentSpend) * 100
+        : 0,
+    cacheSavings: results.reduce(
+      (sum, item) => sum + item.cacheSavings,
+      0,
+    ),
+    batchSavings: results.reduce(
+      (sum, item) => sum + item.batchSavings,
+      0,
+    ),
+    committedSavings: results.reduce(
+      (sum, item) => sum + item.committedSavings,
+      0,
+    ),
   }
 }
