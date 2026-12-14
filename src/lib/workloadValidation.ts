@@ -6,6 +6,59 @@ export type ValidationResult = {
   errors: string[]
 }
 
+const requiredStringFields = [
+  'provider',
+  'model',
+  'task',
+  'quality',
+] as const
+
+const numericFields = [
+  'requests',
+  'inputTokens',
+  'outputTokens',
+  'cache',
+  'batch',
+] as const
+
+type NumericField = (typeof numericFields)[number]
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value)
+  )
+}
+
+function validateNumericValue(
+  value: unknown,
+  field: NumericField,
+  errors: string[],
+): void {
+  if (
+    (typeof value !== 'string' && typeof value !== 'number') ||
+    String(value).trim() === ''
+  ) {
+    errors.push(`${field} must be a number.`)
+    return
+  }
+
+  const number = Number(value)
+
+  if (!Number.isFinite(number) || number < 0) {
+    errors.push(`${field} must be a non-negative number.`)
+    return
+  }
+
+  if (
+    (field === 'cache' || field === 'batch') &&
+    number > 100
+  ) {
+    errors.push(`${field} must be between 0 and 100.`)
+  }
+}
+
 export function validateWorkloadInput(
   workload: WorkloadInput,
 ): ValidationResult {
@@ -19,35 +72,45 @@ export function validateWorkloadInput(
     errors.push('Model is required.')
   }
 
-  const numericFields: Array<keyof WorkloadInput> = [
-    'requests',
-    'inputTokens',
-    'outputTokens',
-    'cache',
-    'batch',
-  ]
-
   for (const field of numericFields) {
-    const value = workload[field]
+    validateNumericValue(workload[field], field, errors)
+  }
 
-    if (typeof value !== 'string' || value.trim() === '') {
-      errors.push(`${field} is required.`)
-      continue
-    }
+  return {
+    valid: errors.length === 0,
+    errors,
+  }
+}
 
-    const number = Number(value)
+/**
+ * Validates one structured workload object received
+ * from a proposed LLM intake response.
+ *
+ * This is a validation utility, not a live LLM integration.
+ * The caller remains responsible for assigning a unique ID.
+ */
+export function validateLLMWorkloadOutput(
+  output: unknown,
+): ValidationResult {
+  const errors: string[] = []
 
-    if (!Number.isFinite(number) || number < 0) {
-      errors.push(`${field} must be a non-negative number.`)
+  if (!isRecord(output)) {
+    return {
+      valid: false,
+      errors: ['LLM output must be a JSON object.'],
     }
   }
 
-  for (const field of ['cache', 'batch'] as const) {
-    const value = Number(workload[field])
+  for (const field of requiredStringFields) {
+    const value = output[field]
 
-    if (Number.isFinite(value) && (value < 0 || value > 100)) {
-      errors.push(`${field} must be between 0 and 100.`)
+    if (typeof value !== 'string' || !value.trim()) {
+      errors.push(`${field} must be a non-empty string.`)
     }
+  }
+
+  for (const field of numericFields) {
+    validateNumericValue(output[field], field, errors)
   }
 
   return {

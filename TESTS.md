@@ -1,8 +1,9 @@
+
 # Testing
 
 ## Test framework
 
-Vitest is used for automated unit tests.
+Vitest is used for automated unit testing.
 
 Test files:
 
@@ -11,25 +12,35 @@ Test files:
 
 ## Current test coverage
 
-The current automated suite contains 8 tests across 2 test files.
+The current automated suite contains **15 passing tests across 2 test files**.
 
-### Cost engine tests
+### Cost engine tests — 10 tests
 
-The existing cost engine suite checks:
+The cost engine test suite checks:
 
 - Positive current monthly cost.
 - Non-negative optimized monthly cost.
 - Savings calculation consistency.
 - Portfolio aggregation.
-- Cache and batch savings not exceeding current cost.
+- Cache and batch savings constraints.
+- Additional cost calculation scenarios.
 
-### Workload validation tests
+### Workload validation tests — 3 tests
 
-The validation suite checks:
+The workload validation suite checks:
 
 - Acceptance of a valid workload.
 - Rejection of negative request counts.
 - Rejection of cache or batch percentages above 100.
+
+### LLM-output validation tests — 2 tests
+
+The structured LLM-output validation utility checks:
+
+- Acceptance of a valid structured workload output.
+- Rejection of malformed output with missing fields and invalid values.
+
+The validation utility is implemented, but a live LLM intake integration is not currently available.
 
 ## Run tests
 
@@ -59,11 +70,10 @@ The workflow runs:
 
 ## Known testing limitations
 
-The current suite is an MVP test suite, not exhaustive provider-billing validation.
+The current suite validates the implemented application logic but is not exhaustive provider-billing validation.
 
 Further tests should cover:
 
-- Groq batch/cache precedence.
 - Cache-only and batch-only workloads.
 - Zero-token and zero-request workloads.
 - Unknown model handling.
