@@ -2,6 +2,21 @@
 
 Meterline helps engineers and early-stage founders estimate monthly LLM API spending and explore potential cost reductions. It compares configured workloads across supported model providers using deterministic calculations, a local pricing catalogue, and transparent optimization assumptions.
 
+## Live Application
+
+**Try Meterline:** https://paldipesh7-hub.github.io/meterline_cost_optimizer/
+
+## Screenshots
+
+### Dashboard
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Workload Input
+![Workload Input](docs/screenshots/workload-input.png)
+
+### Cost Results
+![Cost Results](docs/screenshots/cost-results.png)
+
 ## Current Features
 
 - Multi-provider workload configuration.
@@ -14,17 +29,7 @@ Meterline helps engineers and early-stage founders estimate monthly LLM API spen
 
 > **Implementation status:** The current application uses manual workload entry. Live AI-powered intake, backend lead storage, public shareable reports, analytics, and price alerts are not implemented yet.
 
-## Screenshots
-
-Add at least three genuine screenshots before final submission:
-
-1. `docs/screenshots/dashboard.png` — Main dashboard.
-2. `docs/screenshots/workload-input.png` — Workload configuration.
-3. `docs/screenshots/cost-results.png` — Cost estimation results.
-
-Screenshots are pending.
-
-## Demo
+## Demo Video
 
 **Demo video:** Pending.
 
@@ -53,8 +58,6 @@ Open the local URL printed by Vite.
 
 ## Quality Checks
 
-Run the following commands:
-
 ```bash
 npm run lint
 npx tsc -b --pretty false
@@ -71,11 +74,13 @@ npm run build
 - `MODEL_TIERS.md` — Model-tier definitions and recommendation assumptions.
 - `PROMPTS.md` — Planned AI intake prompt and validation design.
 - `TESTS.md` — Test coverage and known limitations.
+- `BUILD_LOG.md` — Development log.
+- `RETRO.md` — Project retrospective.
+- `METRICS.md` — Product metrics and measurement plan.
 - `GTM.md` — Go-to-market plan.
 - `UNIT_ECONOMICS.md` — Illustrative business assumptions.
 - `CUSTOMER_CONVERSATIONS.md` — Interview status and templates.
 - `LANDING_COPY.md` — Landing page copy.
-- `BUILD_LOG.md` — Development log.
 
 ## Key Engineering Decisions
 
@@ -90,10 +95,6 @@ npm run build
 The current application stores workload inputs locally in the browser. It does not currently provide server-side lead storage or public report sharing.
 
 Estimates depend on the pricing snapshot and optimization assumptions documented in `PRICING_SOURCES.md`. Actual provider invoices may differ. Committed-capacity discounts are planning assumptions, not a provider quote or guaranteed Meterline contract.
-
-## Deployment
-
-**Live application URL:** Pending deployment.
 
 ## Repository
 
